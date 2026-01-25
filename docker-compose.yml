@@ -49,7 +49,7 @@ services:
     environment:
       NODE_ENV: development
       CONFIG_DIR: /config
-      MONGO_URI: mongodb://admin:password@mongodb:27017/homevault?authSource=admin
+      MONGODB_URI: mongodb://admin:password@mongodb:27017/homevault?authSource=admin
       PORT: 5000
       CLIENT_ORIGIN: http://localhost:3000
     ports:
