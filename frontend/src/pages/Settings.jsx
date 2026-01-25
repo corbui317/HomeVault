@@ -10,26 +10,21 @@ import {
   Toolbar,
   Typography,
   Divider,
-  Button,
 } from "@mui/material";
 import {
   Lock as LockIcon,
   Palette as PaletteIcon,
   Language as LanguageIcon,
-  Settings as SettingsIcon,
 } from "@mui/icons-material";
-import EnvConfigWizard from "../components/EnvConfigWizard";
 
 const menuOptions = [
   { label: "Authentication", icon: <LockIcon /> },
   { label: "Appearance", icon: <PaletteIcon /> },
   { label: "Languages", icon: <LanguageIcon /> },
-  { label: "Server Config", icon: <SettingsIcon /> },
 ];
 
 export default function Settings() {
   const [selected, setSelected] = useState(0);
-  const [showWizard, setShowWizard] = useState(false);
 
   return (
     <Box sx={{ display: "flex" }}>
@@ -108,29 +103,6 @@ export default function Settings() {
             <Typography variant="body1" sx={{ color: "#aaa" }}>
               Select your preferred language. (Coming soon)
             </Typography>
-          </Box>
-        )}
-        {selected === 3 && (
-          <Box>
-            {showWizard ? (
-              <EnvConfigWizard onComplete={() => setShowWizard(false)} />
-            ) : (
-              <>
-                <Typography variant="h5" sx={{ mb: 2 }}>
-                  Server Configuration
-                </Typography>
-                <Typography variant="body1" sx={{ color: "#aaa", mb: 3 }}>
-                  Reconfigure your server environment settings including database,
-                  authentication, and storage providers.
-                </Typography>
-                <Button
-                  variant="contained"
-                  onClick={() => setShowWizard(true)}
-                >
-                  Open Configuration Wizard
-                </Button>
-              </>
-            )}
           </Box>
         )}
       </Box>

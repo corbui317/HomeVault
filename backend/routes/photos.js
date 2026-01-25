@@ -2,98 +2,26 @@ const express = require("express");
 const router = express.Router();
 const auth = require("../middleware/auth");
 const upload = require("../middleware/upload");
+const fs = require("fs");
 const path = require("path");
 const Photo = require("../models/Photo");
 const Share = require("../models/Share");
 const NodeCache = require("node-cache");
-const { StorageService } = require("../services/storage/StorageService");
 
-// Initialize storage provider
-const storageProvider = StorageService.createProvider();
+const uploadsDir = path.join(__dirname, "..", "..", "uploads");
 
 // Cache for user photos (5 minute TTL)
 const photoCache = new NodeCache({ stdTTL: 300 });
 
-// Helper function to check if user has access to a photo
+// Helper function to check if user has access to a photo (optimized)
 function hasPhotoAccess(userUid, userEmail, photo) {
+  // User owns the photo
   if (photo.uploadedBy === userUid) return true;
-  return photo.sharedWith.some(share => share.email === userEmail);
+  
+  // Photo is shared with user - use Set for O(1) lookup
+  const sharedEmails = new Set(photo.sharedWith.map(share => share.email));
+  return sharedEmails.has(userEmail);
 }
-
-// Get shared photos (photos shared by the user) - optimized
-router.get("/shared/by-me", auth, async (req, res) => {
-  try {
-    const shares = await Share.find({
-      sharedBy: req.user.uid,
-      isActive: true
-    }).populate('photoId');
-
-    const result = shares.map(share => ({
-      filename: share.filename,
-      sharedWith: share.sharedWith,
-      sharedAt: share.sharedAt
-    }));
-
-    res.json({ shares: result });
-  } catch (err) {
-    console.error("Error fetching shared photos:", err);
-    res.status(500).json({ msg: "Error fetching shared photos" });
-  }
-});
-
-// Get photos shared with me - optimized
-router.get("/shared/with-me", auth, async (req, res) => {
-  try {
-    const shares = await Share.find({
-      sharedWith: req.user.email,
-      isActive: true
-    }).populate('photoId');
-
-    const result = shares.map(share => ({
-      filename: share.filename,
-      sharedBy: share.sharedBy,
-      sharedAt: share.sharedAt
-    }));
-
-    res.json({ shares: result });
-  } catch (err) {
-    console.error("Error fetching photos shared with me:", err);
-    res.status(500).json({ msg: "Error fetching photos shared with me" });
-  }
-});
-
-// Get trash - optimized
-router.get("/trash", auth, async (req, res) => {
-  try {
-    // Single optimized query
-    const trashedPhotos = await Photo.aggregate([
-      {
-        $match: {
-          $and: [
-            { trashBy: req.user.uid },
-            {
-              $or: [
-                { uploadedBy: req.user.uid },
-                { 'sharedWith.email': req.user.email }
-              ]
-            }
-          ]
-        }
-      },
-      {
-        $project: {
-          trashName: '$filename',
-          originalName: '$filename'
-        }
-      }
-    ]);
-
-    res.json({ files: trashedPhotos });
-  } catch (err) {
-    console.error("Error fetching trash:", err);
-    res.status(500).json({ msg: "Unable to list trash" });
-  }
-});
 
 // Get all photos that user has access to (owned or shared) - optimized
 router.get("/", auth, async (req, res) => {
@@ -162,20 +90,12 @@ router.get("/:filename", auth, async (req, res) => {
       return res.status(403).json({ msg: "Access denied" });
     }
     
-    // Get file URL from storage provider
-    // For local storage, this returns a path that express.static serves
-    // For S3/cloud, this returns a presigned URL
-    const fileUrl = await storageProvider.getFileUrl(req.params.filename);
-    
-    // For local storage, send the file directly
-    // For cloud storage, redirect to the presigned URL
-    if (fileUrl.startsWith('/')) {
-      // Local storage - serve the file directly
-      res.sendFile(path.join(__dirname, '..', '..', fileUrl));
-    } else {
-      // Cloud storage - redirect to presigned URL
-      res.redirect(fileUrl);
+    const filePath = path.join(uploadsDir, req.params.filename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ msg: "File not found" });
     }
+    
+    res.sendFile(filePath);
   } catch (err) {
     console.error("Error serving photo:", err);
     res.status(500).json({ msg: "Error serving photo" });
@@ -188,27 +108,20 @@ router.post("/upload", auth, upload.single("photo"), async (req, res) => {
     console.error("No file uploaded");
     return res.status(400).json({ msg: "No file uploaded" });
   }
-  
+  console.log("Uploaded file:", req.file);
   try {
-    // Generate unique filename
-    const filename = Date.now() + '-' + req.file.originalname;
-    
-    // Upload to storage provider (local, S3, or S3-compatible)
-    await storageProvider.upload(req.file.buffer, filename, req.file.mimetype);
-    
-    // Save photo metadata to database
     await Photo.create({
-      filename: filename,
+      filename: req.file.filename,
       uploadedBy: req.user.uid,
     });
     
     // Invalidate cache for this user
     photoCache.del(`photos_${req.user.uid}`);
     
-    res.json({ filename: filename });
+    res.json({ filename: req.file.filename });
   } catch (err) {
     console.error("Upload error:", err);
-    res.status(500).json({ msg: "Upload error: " + err.message });
+    res.status(500).json({ msg: "Upload error" });
   }
 });
 
@@ -251,9 +164,10 @@ router.post("/:filename/share", auth, async (req, res) => {
       sharedWith: email
     });
     
-    // Invalidate owner's cache (shared user's cache expires via TTL)
+    // Invalidate cache for both users
     photoCache.del(`photos_${req.user.uid}`);
-
+    photoCache.del(`photos_${email}`);
+    
     res.json({ msg: "Photo shared successfully" });
   } catch (err) {
     console.error("Error sharing photo:", err);
@@ -284,13 +198,56 @@ router.delete("/:filename/share/:email", auth, async (req, res) => {
       { isActive: false }
     );
     
-    // Invalidate owner's cache (shared user's cache expires via TTL)
+    // Invalidate cache for both users
     photoCache.del(`photos_${req.user.uid}`);
-
+    photoCache.del(`photos_${req.params.email}`);
+    
     res.json({ msg: "Photo unshared successfully" });
   } catch (err) {
     console.error("Error unsharing photo:", err);
     res.status(500).json({ msg: "Error unsharing photo" });
+  }
+});
+
+// Get shared photos (photos shared by the user) - optimized
+router.get("/shared/by-me", auth, async (req, res) => {
+  try {
+    const shares = await Share.find({ 
+      sharedBy: req.user.uid, 
+      isActive: true 
+    }).populate('photoId');
+    
+    const result = shares.map(share => ({
+      filename: share.filename,
+      sharedWith: share.sharedWith,
+      sharedAt: share.sharedAt
+    }));
+    
+    res.json({ shares: result });
+  } catch (err) {
+    console.error("Error fetching shared photos:", err);
+    res.status(500).json({ msg: "Error fetching shared photos" });
+  }
+});
+
+// Get photos shared with me - optimized
+router.get("/shared/with-me", auth, async (req, res) => {
+  try {
+    const shares = await Share.find({ 
+      sharedWith: req.user.email, 
+      isActive: true 
+    }).populate('photoId');
+    
+    const result = shares.map(share => ({
+      filename: share.filename,
+      sharedBy: share.sharedBy,
+      sharedAt: share.sharedAt
+    }));
+    
+    res.json({ shares: result });
+  } catch (err) {
+    console.error("Error fetching photos shared with me:", err);
+    res.status(500).json({ msg: "Error fetching photos shared with me" });
   }
 });
 
@@ -350,6 +307,43 @@ router.post("/:filename/favorite", auth, async (req, res) => {
   }
 });
 
+// Get trash - optimized
+router.get("/trash", auth, async (req, res) => {
+  try {
+    console.log(`Fetching trash for user: ${req.user.uid}`);
+    
+    // Single optimized query
+    const trashedPhotos = await Photo.aggregate([
+      {
+        $match: {
+          $and: [
+            { trashBy: req.user.uid },
+            {
+              $or: [
+                { uploadedBy: req.user.uid },
+                { 'sharedWith.email': req.user.email }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        $project: {
+          trashName: '$filename',
+          originalName: '$filename'
+        }
+      }
+    ]);
+    
+    console.log(`Found ${trashedPhotos.length} trashed photos for user ${req.user.uid}`);
+    
+    res.json({ files: trashedPhotos });
+  } catch (err) {
+    console.error("Error fetching trash:", err);
+    res.status(500).json({ msg: "Unable to list trash" });
+  }
+});
+
 // Restore from trash - optimized
 router.post("/trash/:name/restore", auth, async (req, res) => {
   try {
@@ -393,10 +387,10 @@ router.delete("/trash/:name", auth, async (req, res) => {
     photo.trashBy = Array.from(trashSet);
     
     if (photo.trashBy.length === 0) {
-      // Delete from storage provider
-      await storageProvider.delete(req.params.name);
-      
-      // Delete database record
+      const filePath = path.join(uploadsDir, req.params.name);
+      try {
+        await fs.promises.unlink(filePath);
+      } catch (e) {}
       await photo.deleteOne();
     } else {
       await photo.save();
@@ -407,7 +401,6 @@ router.delete("/trash/:name", auth, async (req, res) => {
     
     res.json({ msg: "Deleted" });
   } catch (err) {
-    console.error("Error deleting file:", err);
     res.status(500).json({ msg: "Error deleting file" });
   }
 });

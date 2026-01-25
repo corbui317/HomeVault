@@ -1,9 +1,17 @@
+const fs = require('fs');
 const multer = require('multer');
 const path = require('path');
 
-// Use memory storage instead of disk storage
-// This allows flexibility to store files in various backends (local, S3, etc.)
-const storage = multer.memoryStorage();
+// Ensure the uploads directory exists at the project root
+const uploadsDir = path.join(__dirname, '..', '..', 'uploads');
+fs.mkdirSync(uploadsDir, { recursive: true });
+const storage = multer.diskStorage({
+  // Use an absolute path so uploads work regardless of the working directory
+  destination: uploadsDir,
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + '-' + file.originalname);
+  },
+});
 
 const allowedExt = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic'];
 const allowedMime = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic'];

@@ -11,7 +11,3 @@ frontend/src/firebase.js
 uploads/
 !uploads/.gitkeep
 backend/firebase-service-account.json
-# Secrets directory
-secrets/*
-!secrets/README.md
-!secrets/.gitkeep

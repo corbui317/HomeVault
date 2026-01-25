@@ -1,376 +1,223 @@
 # HomeVault
 
-A modern, secure photo sharing application built with the MERN stack (MongoDB, Express, React, Node.js) and Firebase Authentication. HomeVault provides a seamless photo management experience with flexible storage options and robust sharing capabilities.
+A secure photo storage and sharing application with user-specific access control.
 
 ## Features
 
-- **Firebase Authentication**: Secure authentication with support for email/password, Google, Facebook, Twitter, and GitHub
-- **Photo Management**: Upload, organize, favorite, and trash photos with an intuitive interface
-- **Albums**: Create and manage photo albums
-- **Sharing**: Share photos with other users via email
-- **Flexible Storage**: Choose between local filesystem, AWS S3, or S3-compatible storage providers (MinIO, DigitalOcean Spaces, Backblaze B2, Wasabi)
-- **Docker-First**: Production-ready Docker setup with development and production configurations
-- **Responsive Design**: Material-UI based interface that works on desktop and mobile
-- **Performance Optimized**: Caching, optimized queries, and lazy loading for fast performance
+### Photo Management
 
-## Tech Stack
+- Upload and store photos securely
+- Organize photos into albums
+- Mark photos as favorites
+- Move photos to trash (soft delete)
+- Bulk operations (select multiple photos)
 
-- **Frontend**: React 18, Material-UI, Firebase Auth, Framer Motion
-- **Backend**: Node.js, Express, Firebase Admin SDK
-- **Database**: MongoDB with Mongoose ODM
-- **Storage**: Pluggable storage system (Local, S3, S3-compatible)
-- **Deployment**: Docker, Docker Compose
+### User Access Control
 
-## Quick Start
+- **User-specific photo access**: Users can only view photos they have uploaded
+- **Photo sharing**: Share photos with other users via email
+- **Access validation**: All photo operations validate user permissions
+- **Ownership indicators**: Clear visual indicators for owned vs shared photos
 
-### Prerequisites
+### Sharing System
 
-- Docker and Docker Compose (recommended)
-- OR Node.js 18+ and MongoDB (for manual installation)
+- Share photos with specific users by email address
+- View currently shared photos and recipients
+- Unshare photos from specific users
+- Only photo owners can share/unshare their photos
+- Shared users can view, favorite, and trash shared photos. Sharing permissions remain with the original owner
 
-### Option 1: Docker Installation (Recommended)
+### Security
 
-1. **Clone the repository**
-```bash
-git clone https://github.com/yourusername/homevault.git
-cd homevault
-```
+- Firebase authentication integration
+- JWT token-based API authentication
+- User-specific file access control
+- Secure file upload handling
 
-2. **Create environment file**
-```bash
-cp .env.example .env
-# Edit .env and add your Firebase credentials
-```
+## API Endpoints
 
-3. **Start in development mode**
-```bash
-./scripts/quickstart.sh
-```
+### Photos
 
-4. **Access the application**
-- Frontend: http://localhost:3000
-- Backend: http://localhost:5000
+- `GET /api/photos` - Get user's photos (owned + shared)
+- `GET /api/photos/:filename` - Get specific photo (with access control)
+- `POST /api/photos/upload` - Upload new photo
+- `POST /api/photos/:filename/favorite` - Toggle favorite status
+- `DELETE /api/photos/:filename` - Move photo to trash
 
-### Option 2: NPM Installation
+### Sharing
 
-1. **Clone the repository**
-```bash
-git clone https://github.com/yourusername/homevault.git
-cd homevault
-```
+- `POST /api/photos/:filename/share` - Share photo with email
+- `DELETE /api/photos/:filename/share/:email` - Unshare photo from email
+- `GET /api/photos/:filename/shared-with` - Get list of users photo is shared with
+- `GET /api/photos/shared/by-me` - Get photos shared by current user
+- `GET /api/photos/shared/with-me` - Get photos shared with current user
 
-2. **Install dependencies**
-```bash
-./scripts/npm-install.sh
-```
+### Albums
 
-3. **Configure environment**
-```bash
-cp .env.example .env
-cp backend/.env.example backend/.env
-# Edit both .env files with your configuration
-```
-
-4. **Start MongoDB**
-```bash
-docker run -d -p 27017:27017 --name mongodb mongo:7.0
-```
-
-5. **Start the application**
-```bash
-# Terminal 1 - Backend
-cd backend
-npm run dev
-
-# Terminal 2 - Frontend
-cd frontend
-npm start
-```
-
-## Configuration
-
-### Environment Variables
-
-Key environment variables in `.env`:
-
-#### MongoDB
-```bash
-MONGODB_URI=mongodb://homevault:password@mongo:27017/homevault?authSource=admin
-MONGODB_ROOT_USERNAME=homevault
-MONGODB_ROOT_PASSWORD=change_this_password
-```
-
-#### Firebase Authentication
-Choose one of the following:
-
-**Option 1: Service Account JSON file**
-```bash
-FIREBASE_SERVICE_ACCOUNT_KEY_PATH=/path/to/firebase-service-account.json
-```
-
-**Option 2: Inline JSON (for Docker/Cloud)**
-```bash
-FIREBASE_SERVICE_ACCOUNT_KEY='{"type":"service_account","project_id":"..."}'
-```
-
-#### Storage Configuration
-```bash
-# Local storage (default)
-STORAGE_TYPE=local
-UPLOADS_DIR=./uploads
-
-# AWS S3
-STORAGE_TYPE=s3
-S3_BUCKET_NAME=homevault-photos
-AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=your_key
-AWS_SECRET_ACCESS_KEY=your_secret
-
-# S3-compatible (MinIO, DigitalOcean Spaces, etc.)
-STORAGE_TYPE=s3-compatible
-S3_ENDPOINT=https://nyc3.digitaloceanspaces.com
-S3_BUCKET_NAME=homevault-photos
-S3_ACCESS_KEY=your_key
-S3_SECRET_KEY=your_secret
-S3_USE_SSL=true
-S3_REGION=us-east-1
-```
-
-See [docs/STORAGE_SETUP.md](docs/STORAGE_SETUP.md) for detailed storage configuration guides.
-
-### Firebase Setup
-
-1. Go to [Firebase Console](https://console.firebase.google.com/)
-2. Create a new project or select existing
-3. Enable Authentication providers (Email/Password, Google, etc.)
-4. Go to Project Settings → Service Accounts
-5. Click "Generate New Private Key"
-6. Save the JSON file securely
-7. Add to `.env` as shown above
-
-See [FIREBASE_SETUP.md](FIREBASE_SETUP.md) for detailed instructions.
-
-## Project Structure
-
-```
-homevault/
-├── backend/                 # Backend API
-│   ├── config/             # Database configuration
-│   ├── middleware/         # Express middleware (auth, upload)
-│   ├── models/             # Mongoose models
-│   ├── routes/             # API routes
-│   └── services/           # Business logic & storage abstraction
-│       └── storage/        # Storage providers
-├── frontend/               # React frontend
-│   ├── public/            # Static files
-│   └── src/               # React components
-├── scripts/               # Deployment & utility scripts
-├── secrets/               # Docker secrets (production)
-├── uploads/               # Local file storage
-├── docker-compose.dev.yml # Development Docker configuration
-├── docker-compose.prod.yml # Production Docker configuration
-└── Dockerfile             # Multi-stage Docker build
-```
-
-## API Documentation
+- `GET /api/albums` - Get user's albums
+- `POST /api/albums/add` - Add photos to album
+- `DELETE /api/albums/:albumName` - Delete album
 
 ### Authentication
-All endpoints require Firebase authentication token in Authorization header:
+
+- `POST /api/auth/login` - User login
+- `POST /api/auth/register` - User registration
+
+## Database Models
+
+### Photo
+
+```javascript
+{
+  filename: String,           // Unique filename
+  uploadedBy: String,         // Firebase UID of owner
+  favoriteBy: [String],       // Array of Firebase UIDs
+  trashBy: [String],          // Array of Firebase UIDs
+  sharedWith: [{              // Array of shared users
+    email: String,
+    sharedAt: Date
+  }],
+  isPublic: Boolean,          // For future public sharing
+  createdAt: Date,
+  updatedAt: Date
+}
 ```
-Authorization: Bearer <firebase-id-token>
+
+### Share
+
+```javascript
+{
+  photoId: ObjectId,          // Reference to Photo
+  filename: String,           // Photo filename
+  sharedBy: String,           // Firebase UID of sharer
+  sharedWith: String,         // Email of recipient
+  sharedAt: Date,
+  isActive: Boolean,
+  createdAt: Date,
+  updatedAt: Date
+}
 ```
 
-### Endpoints
+## Setup
 
-#### Users
-- `GET /api/users/me` - Get or create user profile
-- `PUT /api/users/me` - Update user profile
+### 1. Clone the repository
 
-#### Photos
-- `GET /api/photos` - List all accessible photos
-- `GET /api/photos/:filename` - Get specific photo
-- `POST /api/photos/upload` - Upload photo (multipart/form-data)
-- `DELETE /api/photos/:filename` - Move photo to trash
-- `POST /api/photos/:filename/favorite` - Toggle favorite
-- `POST /api/photos/:filename/share` - Share photo with email
-- `DELETE /api/photos/:filename/share/:email` - Unshare photo
-
-#### Trash
-- `GET /api/photos/trash` - List trashed photos
-- `POST /api/photos/trash/:name/restore` - Restore from trash
-- `DELETE /api/photos/trash/:name` - Permanently delete
-
-#### Albums
-- `GET /api/albums` - List all albums
-- `POST /api/albums` - Create album
-- `GET /api/albums/:id` - Get album details
-- `PUT /api/albums/:id` - Update album
-- `DELETE /api/albums/:id` - Delete album
-- `POST /api/albums/:id/photos` - Add photos to album
-- `DELETE /api/albums/:id/photos/:photoId` - Remove photo from album
-
-## Storage Architecture
-
-HomeVault uses a pluggable storage system that supports multiple backends:
-
-### Local Storage
-Files stored in `./uploads` directory. Suitable for development and single-server deployments.
-
-### AWS S3
-Scalable cloud storage with presigned URLs for secure access.
-
-### S3-Compatible Storage
-Support for MinIO, DigitalOcean Spaces, Backblaze B2, Wasabi, and other S3-compatible providers.
-
-### Switching Storage Providers
-Simply change the `STORAGE_TYPE` environment variable:
 ```bash
-STORAGE_TYPE=s3  # or 'local' or 's3-compatible'
+git clone <repo-url>
+cd HomeVault
 ```
 
-See [docs/STORAGE_SETUP.md](docs/STORAGE_SETUP.md) for detailed setup instructions.
+### 2. Install all dependencies
 
-## Production Deployment
+#### Install root dependencies (for dev script and production server):
 
-### Docker Production Mode
-
-1. **Set up secrets**
 ```bash
-./scripts/setup-secrets.sh
+npm install
 ```
 
-2. **Configure environment**
+#### Install backend and frontend dependencies:
+
 ```bash
-cp .env.example .env
-# Edit .env with production values
+cd backend && npm install
+cd ../frontend && npm install
+cd ..
 ```
 
-3. **Start in production mode**
+### 3. Create the uploads directory (if it doesn't exist)
+
 ```bash
-./scripts/quickstart.sh prod
+mkdir uploads
 ```
 
-4. **Verify health**
+### 4. Configure environment variables
+
+Create a file named `.env` inside the `backend` folder with the following contents (edit as needed):
+
+```
+MONGO_URI=mongodb://localhost:27017/homevault
+JWT_SECRET=your_secret_key
+CLIENT_ORIGIN=http://localhost:3000
+PORT=5000
+BACKEND_PORT=5000
+```
+
+**Never commit your .env file to version control!**
+
+### 5. Add Firebase config (if using Firebase Auth/Storage)
+
+Create a file `frontend/src/firebase.js` and fill in your Firebase config as described in the codebase.
+
+### 6. Add social login logos
+
+Place the following files in `frontend/public/assets/`:
+
+- `google-logo.png`
+- `facebook-logo.png`
+- `twitter-logo.png`
+
+## Running the project
+
+### Development mode (recommended for local dev)
+
+From the project root, run:
+
 ```bash
-./scripts/health-check.sh prod
+npm run dev
 ```
 
-### Production Checklist
+This will start both the backend and frontend concurrently.
 
-- [ ] Configure Firebase authentication
-- [ ] Set strong MongoDB passwords
-- [ ] Configure storage provider (S3 recommended for production)
-- [ ] Set up HTTPS reverse proxy (Nginx, Caddy, Traefik)
-- [ ] Enable MongoDB authentication
-- [ ] Set up regular backups
-- [ ] Configure firewall rules
-- [ ] Set up monitoring and logging
-- [ ] Rotate secrets regularly
+### Production mode
+
+1. Build the frontend:
+
+```bash
+cd frontend
+npm run build
+cd ..
+```
+
+2. Start the server:
+
+```bash
+node server.js
+```
+
+Visit `http://localhost:5000` to use the app.
+
+## Security & .gitignore
+
+- Your `.env` files and any sensitive keys should **never** be committed to git.
+- The `.gitignore` is already set up to ignore:
+  - `node_modules/`
+  - `frontend/build/`
+  - `.env` and `backend/.env`
+  - `uploads/` (except `.gitkeep`)
+- **Never share your JWT_SECRET, Firebase API keys, or MongoDB credentials publicly.**
 
 ## Troubleshooting
 
-### Frontend build fails
-```bash
-# Clear node_modules and reinstall
-rm -rf frontend/node_modules
-cd frontend && npm install --legacy-peer-deps
-```
+- If you see warnings about deprecated APIs (such as `util._extend`), they originate from underlying libraries and should not prevent the dev server from starting.
+- If you have issues, run `npm install` in the root, `backend`, and `frontend` folders.
 
-### Firebase authentication errors
-- Verify service account JSON is valid
-- Check environment variable is set correctly
-- Ensure Firebase project has authentication enabled
-- Verify frontend Firebase config matches project
+---
 
-### Photos not uploading
-- Check STORAGE_TYPE environment variable
-- For S3: verify credentials and bucket permissions
-- Check disk space for local storage
-- Review backend logs: `docker compose logs backend`
+For more details, see the code comments and documentation in each folder.
 
-### MongoDB connection issues
-- Verify MONGODB_URI is correct
-- Check MongoDB is running: `docker compose ps`
-- Verify credentials match secrets files
-- Check MongoDB logs: `docker compose logs mongo`
+## Access Control Rules
 
-### Port already in use
-```bash
-# Change ports in docker-compose files or stop conflicting services
-sudo lsof -i :5000  # Find what's using the port
-```
+1. **Photo Ownership**: Users can only access photos they uploaded
+2. **Photo Sharing**: Users can access photos shared with them via email
+3. **Sharing Permissions**: Only photo owners can share/unshare their photos
+4. **Operation Permissions**: Shared users can view, favorite, and trash shared photos
+5. **No Cross-User Access**: Users cannot see photos from other users unless explicitly shared
 
-## Development
+## Security Features
 
-### Running Tests
-```bash
-# Backend tests
-cd backend
-npm test
+- All API endpoints require valid Firebase JWT tokens
+- File access is validated against user permissions
+- Photo sharing is restricted to email addresses
+- No direct file system access without authentication
+- User-specific trash and favorites tracking
 
-# Frontend tests
-cd frontend
-npm test
-```
-
-### Linting
-```bash
-# Backend
-cd backend
-npm run lint
-
-# Frontend
-cd frontend
-npm run lint
-```
-
-### Hot Reload
-Development mode includes hot-reload for both frontend and backend:
-```bash
-./scripts/quickstart.sh  # Starts dev mode with hot-reload
-```
-
-## Security Best Practices
-
-1. **Never commit secrets**: All sensitive files are in `.gitignore`
-2. **Use Docker secrets**: Production uses Docker secrets for credentials
-3. **HTTPS in production**: Always use HTTPS with valid SSL certificates
-4. **Strong passwords**: Use strong, unique passwords for MongoDB
-5. **Regular updates**: Keep dependencies updated (`npm audit`)
-6. **Firebase security rules**: Configure proper security rules in Firebase Console
-7. **S3 bucket policies**: Use least-privilege IAM roles and private buckets
-8. **Rate limiting**: Consider adding rate limiting to API endpoints
-
-## Performance Optimizations
-
-- **MongoDB indexing**: Optimized indexes on frequently queried fields
-- **Query optimization**: Aggregation pipelines for complex queries
-- **Caching**: 5-minute TTL cache for photo lists
-- **Image optimization**: Client-side image compression before upload
-- **Lazy loading**: Photos load as user scrolls
-- **CDN**: Use CloudFront or CDN for S3-stored images
-
-## License
-
-ISC
-
-## Contributing
-
-Contributions are welcome! Please read our contributing guidelines and submit pull requests.
-
-## Support
-
-For issues and questions:
-- Create an issue on GitHub
-- Check existing issues for solutions
-- Review documentation in `docs/` directory
-
-## Roadmap
-
-- [ ] Image processing (thumbnails, watermarks)
-- [ ] Facial recognition and auto-tagging
-- [ ] Mobile apps (React Native)
-- [ ] Video support
-- [ ] Advanced search and filters
-- [ ] Collaborative albums
-- [ ] Export/import functionality
+## changes4
