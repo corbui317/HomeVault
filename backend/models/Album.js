@@ -7,4 +7,6 @@ const AlbumSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
+AlbumSchema.index({ createdBy: 1 });
+
 module.exports = mongoose.model("Album", AlbumSchema);

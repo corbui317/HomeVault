@@ -1,0 +1,110 @@
+version: '3.8'
+
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: homevault-mongo
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME_FILE: /run/secrets/mongo_root_username
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo_root_password
+      MONGO_INITDB_DATABASE: homevault
+    secrets:
+      - mongo_root_username
+      - mongo_root_password
+    volumes:
+      - mongo-data:/data/db
+      - ./scripts/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - homevault-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    container_name: homevault-app
+    restart: always
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      # MongoDB connection built from secrets in config/db.js
+      MONGODB_HOST: mongo
+      MONGODB_PORT: 27017
+      MONGODB_DATABASE: homevault
+      MONGODB_AUTH_SOURCE: admin
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
+      UPLOADS_DIR: /app/uploads
+      PORT: 5000
+      # S3 configuration (if using)
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+      AWS_REGION: ${AWS_REGION}
+      # S3-compatible configuration (if using)
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_USE_SSL: ${S3_USE_SSL:-true}
+      S3_REGION: ${S3_REGION:-us-east-1}
+    secrets:
+      - mongo_root_username
+      - mongo_root_password
+      - firebase_service_account
+      - source: aws_credentials
+        target: aws_credentials
+        uid: '1001'
+        gid: '1001'
+        mode: 0400
+    ports:
+      - "5000:5000"
+    volumes:
+      - uploads-data:/app/uploads
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - homevault-network
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+secrets:
+  mongo_root_username:
+    file: ./secrets/mongo_root_username.txt
+  mongo_root_password:
+    file: ./secrets/mongo_root_password.txt
+  firebase_service_account:
+    file: ./secrets/firebase_service_account.json
+  aws_credentials:
+    file: ./secrets/aws_credentials.txt
+
+volumes:
+  mongo-data:
+    driver: local
+  uploads-data:
+    driver: local
+
+networks:
+  homevault-network:
+    driver: bridge

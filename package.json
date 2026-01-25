@@ -17,18 +17,22 @@
     "lint:frontend": "cd frontend && npm run lint",
     "start": "node server.js"
   },
-  "keywords": ["photo", "storage", "sharing", "security"],
+  "keywords": [
+    "photo",
+    "storage",
+    "sharing",
+    "security"
+  ],
   "author": "Your Name",
   "license": "MIT",
   "devDependencies": {
     "concurrently": "^8.2.2"
   },
   "dependencies": {
-    "bcryptjs": "^3.0.2",
     "cors": "^2.8.5",
     "dotenv": "^16.5.0",
     "express": "^4.18.2",
-    "jsonwebtoken": "^9.0.2",
+    "firebase-admin": "^11.10.1",
     "mongoose": "^8.16.0",
     "multer": "^2.0.1"
   }
