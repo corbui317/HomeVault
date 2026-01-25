@@ -40,8 +40,13 @@ module.exports = {
         return middlewares;
       };
 
-      // Restrict allowed hosts to common dev hosts for better security
-      config.allowedHosts = ["localhost", "127.0.0.1", ".local", ".test"];
+      // Allow all hosts if DANGEROUSLY_DISABLE_HOST_CHECK is true (for reverse proxies)
+      // Otherwise restrict to common dev hosts for security
+      if (process.env.DANGEROUSLY_DISABLE_HOST_CHECK === 'true') {
+        config.allowedHosts = 'all';
+      } else {
+        config.allowedHosts = ["localhost", "127.0.0.1", ".local", ".test"];
+      }
 
       return config;
     };
