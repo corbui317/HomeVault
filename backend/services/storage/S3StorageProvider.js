@@ -153,6 +153,18 @@ class S3StorageProvider extends BaseStorageProvider {
   async getStream(filename) {
     throw new Error('Direct streaming not supported for S3. Use getFileUrl() instead.');
   }
+
+  /**
+   * Clean up S3 client resources
+   * Should be called on application shutdown to prevent memory leaks
+   */
+  destroy() {
+    if (this.s3Client) {
+      this.s3Client.destroy();
+      this.s3Client = null;
+      console.log('S3 storage provider destroyed');
+    }
+  }
 }
 
 module.exports = S3StorageProvider;

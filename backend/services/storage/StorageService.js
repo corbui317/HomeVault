@@ -3,20 +3,47 @@
  * Creates appropriate storage provider based on configuration
  */
 
+// Singleton instance for cleanup tracking
+let providerInstance = null;
+
 class StorageService {
   static createProvider() {
     const storageType = (process.env.STORAGE_TYPE || 'local').toLowerCase();
 
     switch (storageType) {
       case 'local':
-        return new (require('./LocalStorageProvider'))();
+        providerInstance = new (require('./LocalStorageProvider'))();
+        break;
       case 's3':
-        return new (require('./S3StorageProvider'))();
+        providerInstance = new (require('./S3StorageProvider'))();
+        break;
       case 's3-compatible':
-        return new (require('./S3CompatibleProvider'))();
+        providerInstance = new (require('./S3CompatibleProvider'))();
+        break;
       default:
         throw new Error(`Unsupported storage type: ${storageType}`);
     }
+
+    return providerInstance;
+  }
+
+  /**
+   * Get the current storage provider instance
+   * @returns {BaseStorageProvider|null}
+   */
+  static getProvider() {
+    return providerInstance;
+  }
+
+  /**
+   * Clean up storage provider resources
+   * Should be called on application shutdown
+   */
+  static destroy() {
+    if (providerInstance && typeof providerInstance.destroy === 'function') {
+      providerInstance.destroy();
+    }
+    providerInstance = null;
   }
 }
 
@@ -70,6 +97,15 @@ class BaseStorageProvider {
    */
   async getStream(filename) {
     throw new Error('getStream() must be implemented by subclass');
+  }
+
+  /**
+   * Clean up provider resources
+   * Override in subclasses that need cleanup (e.g., S3 client)
+   */
+  destroy() {
+    // Default implementation does nothing
+    // Override in providers that need cleanup
   }
 }
 

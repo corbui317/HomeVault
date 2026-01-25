@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const fs = require('fs');
 const path = require('path');
+const { getMongoDBUri } = require('../services/configService');
 
 /**
  * Read a Docker secret from file
@@ -20,16 +21,16 @@ const readDockerSecret = (secretName) => {
 };
 
 /**
- * Build MongoDB URI from secrets or environment variables
+ * Build MongoDB URI from secrets, environment variables, or config service
  * @returns {string} - MongoDB connection URI
  */
 const buildMongoUri = () => {
-  // First check for complete MONGODB_URI with credentials
+  // First check for complete MONGODB_URI with credentials (backward compatibility)
   if (process.env.MONGODB_URI && process.env.MONGODB_URI.includes('@')) {
     return process.env.MONGODB_URI;
   }
 
-  // Try to read credentials from Docker secrets
+  // Try to read credentials from Docker secrets (backward compatibility)
   const username = readDockerSecret('mongo_root_username');
   const password = readDockerSecret('mongo_root_password');
 
@@ -41,6 +42,13 @@ const buildMongoUri = () => {
     const authSource = process.env.MONGODB_AUTH_SOURCE || 'admin';
 
     return `mongodb://${encodeURIComponent(username)}:${encodeURIComponent(password)}@${host}:${port}/${database}?authSource=${authSource}`;
+  }
+
+  // Try to use configService for new config system
+  try {
+    return getMongoDBUri();
+  } catch (error) {
+    console.warn('Failed to get URI from configService:', error.message);
   }
 
   // Fall back to MONGODB_URI without credentials (for local dev without auth)

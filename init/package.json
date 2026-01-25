@@ -1,0 +1,12 @@
+{
+  "name": "homevault-init",
+  "version": "1.0.0",
+  "description": "HomeVault initialization container",
+  "main": "generate-config.js",
+  "scripts": {
+    "start": "node generate-config.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC"
+}

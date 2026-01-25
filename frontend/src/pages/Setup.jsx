@@ -3,11 +3,29 @@ import { useNavigate } from "react-router-dom";
 import { Box, Typography } from "@mui/material";
 import EnvConfigWizard from "../components/EnvConfigWizard";
 
-export default function Setup() {
+export default function Setup({ onComplete }) {
   const navigate = useNavigate();
 
   const handleComplete = () => {
+    // Notify parent component if callback provided
+    if (onComplete) {
+      onComplete();
+    }
+
+    // Show success message
+    alert('Setup completed successfully! Redirecting to login...');
+
+    // Clear any cached Firebase state
+    localStorage.clear();
+    sessionStorage.clear();
+
+    // Redirect to login
     navigate("/login");
+
+    // Reload to reinitialize Firebase with new config
+    setTimeout(() => {
+      window.location.reload();
+    }, 500);
   };
 
   return (

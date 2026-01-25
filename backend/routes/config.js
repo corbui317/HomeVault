@@ -5,11 +5,18 @@ const path = require('path');
 const mongoose = require('mongoose');
 const admin = require('firebase-admin');
 const { S3Client, HeadBucketCommand, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const {
+  loadConfig,
+  saveConfig,
+  isSetupCompleted,
+  markSetupCompleted,
+  getFirebaseConfig
+} = require('../services/configService');
 
 // Middleware: require auth if Firebase is configured, otherwise allow setup
 function optionalAuth(req, res, next) {
   // If Firebase has no apps initialized, allow unauthenticated access (first-time setup)
-  if (admin.apps.length === 0) {
+  if (admin.apps.length === 0 || !isSetupCompleted()) {
     return next();
   }
   const token = req.header("Authorization")?.split(" ")[1];
@@ -22,6 +29,58 @@ function optionalAuth(req, res, next) {
 }
 
 router.use(optionalAuth);
+
+/**
+ * Get setup status
+ */
+router.get('/status', (req, res) => {
+  try {
+    const config = loadConfig();
+    const firebaseConfig = getFirebaseConfig();
+
+    res.json({
+      setupCompleted: config.setupCompleted || false,
+      firebaseConfigured: firebaseConfig.configured || false,
+      mongoConfigured: !!(config.mongodb && config.mongodb.username),
+      version: config.version || '1.0'
+    });
+  } catch (error) {
+    console.error('Error getting status:', error);
+    res.json({
+      setupCompleted: false,
+      firebaseConfigured: false,
+      mongoConfigured: false,
+      version: '1.0'
+    });
+  }
+});
+
+/**
+ * Get Firebase client configuration (public only)
+ */
+router.get('/firebase', (req, res) => {
+  try {
+    const firebaseConfig = getFirebaseConfig();
+
+    if (!firebaseConfig.configured || !firebaseConfig.clientConfig) {
+      return res.status(404).json({
+        configured: false,
+        message: 'Firebase not configured. Please complete setup wizard.'
+      });
+    }
+
+    res.json({
+      configured: true,
+      config: firebaseConfig.clientConfig
+    });
+  } catch (error) {
+    console.error('Error getting Firebase config:', error);
+    res.status(404).json({
+      configured: false,
+      message: 'Firebase not configured'
+    });
+  }
+});
 
 /**
  * Test MongoDB connection
@@ -172,7 +231,51 @@ router.post('/test/storage', async (req, res) => {
 });
 
 /**
- * Save configuration to .env file
+ * Complete setup - save Firebase configuration and mark setup as complete
+ */
+router.post('/complete-setup', async (req, res) => {
+  const { firebase } = req.body;
+
+  try {
+    // Validate Firebase configuration
+    if (!firebase || !firebase.clientConfig || !firebase.serviceAccount) {
+      return res.status(400).json({
+        success: false,
+        error: 'Firebase configuration is required (clientConfig and serviceAccount)'
+      });
+    }
+
+    // Load current config
+    const config = loadConfig();
+
+    // Update Firebase configuration
+    config.firebase = {
+      configured: true,
+      clientConfig: firebase.clientConfig,
+      serviceAccount: firebase.serviceAccount
+    };
+
+    // Save configuration (this will encrypt the service account)
+    saveConfig(config);
+
+    // Mark setup as completed
+    markSetupCompleted();
+
+    res.json({
+      success: true,
+      message: 'Setup completed successfully. Please restart the application.'
+    });
+  } catch (error) {
+    console.error('Complete setup failed:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to complete setup'
+    });
+  }
+});
+
+/**
+ * Save configuration to .env file (backward compatibility)
  */
 router.post('/save', async (req, res) => {
   const config = req.body;

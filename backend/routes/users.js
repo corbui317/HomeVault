@@ -4,28 +4,27 @@ const auth = require("../middleware/auth");
 const User = require("../models/User");
 
 // Get or create user profile on first login
+// Uses findOneAndUpdate with upsert to prevent race conditions on concurrent logins
 router.get("/me", auth, async (req, res) => {
   try {
-    let user = await User.findOne({ firebaseUid: req.user.uid });
-    
-    if (!user) {
-      // Create user profile on first login
-      user = await User.create({
-        firebaseUid: req.user.uid,
-        email: req.user.email,
-        displayName: req.user.name || req.user.email.split('@')[0],
-        photoURL: req.user.picture,
-        provider: req.user.firebase?.sign_in_provider || 'password',
-        lastLogin: new Date(),
-      });
-      
-      console.log(`New user profile created: ${user.email}`);
-    } else {
-      // Update last login
-      user.lastLogin = new Date();
-      await user.save();
-    }
-    
+    const user = await User.findOneAndUpdate(
+      { firebaseUid: req.user.uid },
+      {
+        $setOnInsert: {
+          firebaseUid: req.user.uid,
+          email: req.user.email,
+          displayName: req.user.name || req.user.email.split('@')[0],
+          photoURL: req.user.picture,
+          provider: req.user.firebase?.sign_in_provider || 'password',
+          createdAt: new Date(),
+        },
+        $set: {
+          lastLogin: new Date(),
+        }
+      },
+      { upsert: true, new: true }
+    );
+
     res.json({
       uid: user.firebaseUid,
       email: user.email,

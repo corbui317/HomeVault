@@ -30,6 +30,7 @@ const EnvConfigWizard = ({ onComplete, initialConfig = {} }) => {
       method: initialConfig.FIREBASE_SERVICE_ACCOUNT_KEY ? 'inline' : 'file',
       serviceAccountPath: initialConfig.FIREBASE_SERVICE_ACCOUNT_KEY_PATH || '',
       serviceAccountJson: initialConfig.FIREBASE_SERVICE_ACCOUNT_KEY || '',
+      clientConfigJson: '',
       projectId: '',
     },
     storage: {
@@ -125,23 +126,54 @@ const EnvConfigWizard = ({ onComplete, initialConfig = {} }) => {
 
   const saveConfiguration = async () => {
     try {
-      const response = await fetch('/api/config/save', {
+      // Parse Firebase configurations
+      let clientConfig, serviceAccount;
+
+      try {
+        clientConfig = JSON.parse(config.firebase.clientConfigJson || '{}');
+      } catch (err) {
+        throw new Error('Invalid Firebase client configuration JSON');
+      }
+
+      try {
+        serviceAccount = JSON.parse(config.firebase.serviceAccountJson || '{}');
+      } catch (err) {
+        throw new Error('Invalid Firebase service account JSON');
+      }
+
+      // Validate required fields
+      if (!clientConfig.apiKey || !clientConfig.projectId) {
+        throw new Error('Firebase client config missing required fields (apiKey, projectId)');
+      }
+
+      if (!serviceAccount.type || serviceAccount.type !== 'service_account') {
+        throw new Error('Invalid service account file');
+      }
+
+      // Call the new complete-setup endpoint
+      const response = await fetch('/api/config/complete-setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(config),
+        body: JSON.stringify({
+          firebase: {
+            clientConfig,
+            serviceAccount
+          }
+        }),
       });
 
       if (!response.ok) {
-        throw new Error('Failed to save configuration');
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to save configuration');
       }
 
       const result = await response.json();
-      
+
       if (onComplete) {
         onComplete(result);
       }
     } catch (err) {
-      throw new Error(`Save failed: ${err.message}`);
+      throw new Error(`Setup failed: ${err.message}`);
     }
   };
 
