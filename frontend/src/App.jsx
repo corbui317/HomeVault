@@ -6,11 +6,12 @@ import {
   Navigate,
 } from "react-router-dom";
 import FirebaseLogin from "./pages/FirebaseLogin";
-import Dashboard from "./pages/Dashboard"; // placeholder for your main UI
+import Dashboard from "./pages/Dashboard";
 import Trash from "./pages/Trash";
 import Favorites from "./pages/Favorites";
 import Albums from "./pages/Albums";
 import Settings from "./pages/Settings";
+import Setup from "./pages/Setup";
 
 const ProtectedRoute = ({ children }) => {
   const token = localStorage.getItem("token");
@@ -62,6 +63,7 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/setup" element={<Setup />} />
         <Route path="*" element={<Navigate to="/login" />} />
       </Routes>
     </Router>

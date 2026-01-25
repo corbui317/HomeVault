@@ -1,0 +1,100 @@
+version: '3.8'
+
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: homevault-mongo-dev
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGODB_ROOT_USERNAME:-homevault}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_ROOT_PASSWORD:-changeme}
+      MONGO_INITDB_DATABASE: homevault
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data-dev:/data/db
+      - ./scripts/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - homevault-network
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development
+    container_name: homevault-backend-dev
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      MONGODB_URI: mongodb://${MONGODB_ROOT_USERNAME:-homevault}:${MONGODB_ROOT_PASSWORD:-changeme}@mongo:27017/homevault?authSource=admin
+      FIREBASE_SERVICE_ACCOUNT_KEY: ${FIREBASE_SERVICE_ACCOUNT_KEY}
+      FIREBASE_SERVICE_ACCOUNT_KEY_PATH: ${FIREBASE_SERVICE_ACCOUNT_KEY_PATH}
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
+      UPLOADS_DIR: ./uploads
+      PORT: 5000
+      # S3 configuration (if using)
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME}
+      AWS_REGION: ${AWS_REGION}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      # S3-compatible configuration (if using)
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_USE_SSL: ${S3_USE_SSL:-true}
+    ports:
+      - "5000:5000"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ./backend:/app/backend:ro
+      - ./server.js:/app/server.js:ro
+      - ./uploads:/app/uploads
+      - /app/node_modules
+      - /app/backend/node_modules
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - homevault-network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../Dockerfile
+      target: frontend-dev
+    container_name: homevault-frontend-dev
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      REACT_APP_API_URL: http://localhost:5000
+    ports:
+      - "3000:3000"
+    volumes:
+      # Mount source code for hot-reload in development
+      - ./frontend/src:/app/src:ro
+      - ./frontend/public:/app/public:ro
+      - /app/node_modules
+    depends_on:
+      - backend
+    networks:
+      - homevault-network
+
+volumes:
+  mongo-data-dev:
+    driver: local
+
+networks:
+  homevault-network:
+    driver: bridge
