@@ -77,9 +77,11 @@ services:
     container_name: homevault-frontend
     restart: unless-stopped
     environment:
-      REACT_APP_API_URL: http://localhost:5000
+      REACT_APP_API_URL: ${REACT_APP_API_URL:-http://localhost:5000}
       CHOKIDAR_USEPOLLING: true
       PORT: 3000
+      # Set to true if accessing via custom domain/reverse proxy (e.g., Cloudflare Tunnel)
+      DANGEROUSLY_DISABLE_HOST_CHECK: ${DANGEROUSLY_DISABLE_HOST_CHECK:-false}
     ports:
       - "3000:3000"
     volumes:
