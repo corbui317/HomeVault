@@ -26,8 +26,8 @@ RUN mkdir -p uploads
 
 EXPOSE 5000
 
-# Use nodemon for hot-reload in development
-CMD ["dumb-init", "npm", "run", "dev"]
+# Use nodemon for hot-reload in development (backend only)
+CMD ["dumb-init", "sh", "-c", "cd backend && npm run dev"]
 
 # Frontend development stage
 FROM node:18-alpine AS frontend-dev

@@ -43,7 +43,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      target: builder
+      target: development
     container_name: homevault-backend
     restart: unless-stopped
     environment:
@@ -66,24 +66,25 @@ services:
         condition: service_started
     networks:
       - homevault-network
-    command: npm run server
+    command: ["dumb-init", "sh", "-c", "cd backend && npm run dev"]
 
   # HomeVault Frontend
   frontend:
     build:
       context: .
       dockerfile: Dockerfile
-      target: builder
+      target: frontend-dev
     container_name: homevault-frontend
     restart: unless-stopped
     environment:
       REACT_APP_API_URL: http://localhost:5000
       CHOKIDAR_USEPOLLING: true
+      PORT: 3000
     ports:
-      - "3001:3001"
+      - "3000:3000"
     volumes:
-      - ./frontend:/app/frontend
-      - /app/frontend/node_modules
+      - ./frontend:/app
+      - /app/node_modules
     depends_on:
       init:
         condition: service_completed_successfully
@@ -91,7 +92,6 @@ services:
         condition: service_started
     networks:
       - homevault-network
-    command: npm run client
 
   # Nginx Reverse Proxy (Production)
   nginx:
