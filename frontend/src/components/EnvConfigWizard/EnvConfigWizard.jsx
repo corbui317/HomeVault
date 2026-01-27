@@ -9,6 +9,9 @@ import {
   Typography,
   Alert,
   CircularProgress,
+  FormControlLabel,
+  Checkbox,
+  Collapse,
 } from '@mui/material';
 import MongoDBStep from './steps/MongoDBStep';
 import FirebaseStep from './steps/FirebaseStep';
@@ -64,25 +67,29 @@ const EnvConfigWizard = ({ onComplete, initialConfig = {} }) => {
   const [validationStatus, setValidationStatus] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  const [skipValidation, setSkipValidation] = useState(false);
 
   const handleNext = async () => {
     setError(null);
     setLoading(true);
 
     try {
-      // Validate current step before proceeding
-      const stepValidation = await validateCurrentStep();
-      
-      if (!stepValidation.valid) {
-        setError(stepValidation.error);
-        setLoading(false);
-        return;
-      }
+      // Skip validation if user chose to skip
+      if (!skipValidation && activeStep < steps.length - 1) {
+        // Validate current step before proceeding
+        const stepValidation = await validateCurrentStep();
+        
+        if (!stepValidation.valid) {
+          setError(stepValidation.error);
+          setLoading(false);
+          return;
+        }
 
-      setValidationStatus(prev => ({
-        ...prev,
-        [activeStep]: { valid: true, message: 'Validated successfully' }
-      }));
+        setValidationStatus(prev => ({
+          ...prev,
+          [activeStep]: { valid: true, message: 'Validated successfully' }
+        }));
+      }
 
       if (activeStep === steps.length - 1) {
         // Final step - save configuration
@@ -232,31 +239,55 @@ const EnvConfigWizard = ({ onComplete, initialConfig = {} }) => {
           ))}
         </Stepper>
 
-        {error && (
-          <Alert severity="error" sx={{ mb: 3 }}>
-            {error}
+        <Collapse in={!!error}>
+          <Alert severity="error" sx={{ mb: 3 }} onClose={() => setError(null)}>
+            <Typography variant="body2" fontWeight="bold" gutterBottom>
+              Configuration Error
+            </Typography>
+            <Typography variant="body2">
+              {error}
+            </Typography>
           </Alert>
-        )}
+        </Collapse>
 
         <Box sx={{ minHeight: 400 }}>
           {getStepContent(activeStep)}
         </Box>
 
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 3 }}>
-          <Button
-            disabled={activeStep === 0 || loading}
-            onClick={handleBack}
-          >
-            Back
-          </Button>
-          <Button
-            variant="contained"
-            onClick={handleNext}
-            disabled={loading}
-            startIcon={loading && <CircularProgress size={20} />}
-          >
-            {activeStep === steps.length - 1 ? 'Save & Finish' : 'Next'}
-          </Button>
+        <Box sx={{ pt: 3 }}>
+          {activeStep < steps.length - 1 && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={skipValidation}
+                  onChange={(e) => setSkipValidation(e.target.checked)}
+                  color="warning"
+                />
+              }
+              label={
+                <Typography variant="body2" color="text.secondary">
+                  Skip validation (advanced users only)
+                </Typography>
+              }
+            />
+          )}
+          
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 2 }}>
+            <Button
+              disabled={activeStep === 0 || loading}
+              onClick={handleBack}
+            >
+              Back
+            </Button>
+            <Button
+              variant="contained"
+              onClick={handleNext}
+              disabled={loading}
+              startIcon={loading && <CircularProgress size={20} />}
+            >
+              {activeStep === steps.length - 1 ? 'Save & Finish' : 'Next'}
+            </Button>
+          </Box>
         </Box>
       </Paper>
     </Box>

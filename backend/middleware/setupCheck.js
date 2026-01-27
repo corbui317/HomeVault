@@ -7,16 +7,14 @@ const { isSetupCompleted } = require('../services/configService');
 function requireSetup(req, res, next) {
   // Always allow these routes (needed for setup process)
   const allowedPaths = [
-    '/api/config/current',
-    '/api/config/test/',
-    '/api/config/save',
-    '/api/config/status',
+    '/api/config',
     '/health',
     '/api/health',
     '/setup'
   ];
 
   // Check if this route is allowed during setup
+  // Allow all /api/config/* routes during setup
   const isAllowed = allowedPaths.some(path => req.path.startsWith(path));
 
   if (isAllowed) {

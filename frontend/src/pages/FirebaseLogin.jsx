@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  auth,
+  initializeFirebaseApp,
   googleProvider,
   facebookProvider,
   twitterProvider,
@@ -19,12 +19,35 @@ function FirebaseLogin() {
   const [isRegistering, setIsRegistering] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [auth, setAuth] = useState(null);
   const navigate = useNavigate();
+
+  useEffect(() => {
+    // Initialize Firebase on component mount
+    initializeFirebaseApp()
+      .then(({ auth }) => {
+        setAuth(auth);
+        setLoading(false);
+      })
+      .catch((err) => {
+        setError("Firebase not configured. Please complete setup wizard first.");
+        setLoading(false);
+        // Redirect to setup after a delay
+        setTimeout(() => navigate("/setup"), 2000);
+      });
+  }, [navigate]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     setSuccess("");
+
+    if (!auth) {
+      setError("Firebase not initialized. Please try again.");
+      return;
+    }
+
     try {
       let userCredential;
       if (isRegistering) {
@@ -56,6 +79,12 @@ function FirebaseLogin() {
   const handleProviderSignIn = async (provider) => {
     setError("");
     setSuccess("");
+
+    if (!auth) {
+      setError("Firebase not initialized. Please try again.");
+      return;
+    }
+
     try {
       const result = await signInWithPopup(auth, provider);
       const token = await result.user.getIdToken();
@@ -67,6 +96,17 @@ function FirebaseLogin() {
       console.error("Provider Auth Error:", error.message);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="login-container">
+        <div className="login-box">
+          <h1 className="title">Loading...</h1>
+          <p className="subtitle">Initializing HomeVault</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="login-container">

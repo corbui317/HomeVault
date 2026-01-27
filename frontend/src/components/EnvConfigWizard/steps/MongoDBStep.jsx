@@ -7,14 +7,37 @@ import {
   InputAdornment,
   IconButton,
   Tooltip,
+  Button,
+  CircularProgress,
 } from '@mui/material';
-import { Visibility, VisibilityOff, Info } from '@mui/icons-material';
+import { Visibility, VisibilityOff, Info, CheckCircle } from '@mui/icons-material';
+import { validateConfiguration } from '../utils/validation';
 
 const MongoDBStep = ({ config, onChange, validationStatus }) => {
   const [showPassword, setShowPassword] = React.useState(false);
+  const [testing, setTesting] = React.useState(false);
+  const [testResult, setTestResult] = React.useState(null);
 
   const handleChange = (field, value) => {
     onChange({ [field]: value });
+    setTestResult(null); // Clear test result when config changes
+  };
+
+  const handleTestConnection = async () => {
+    setTesting(true);
+    setTestResult(null);
+    
+    try {
+      const result = await validateConfiguration.mongodb(config);
+      setTestResult(result);
+    } catch (error) {
+      setTestResult({
+        valid: false,
+        error: error.message
+      });
+    } finally {
+      setTesting(false);
+    }
   };
 
   return (
@@ -87,13 +110,35 @@ const MongoDBStep = ({ config, onChange, validationStatus }) => {
           </Typography>
         </Alert>
 
-        {validationStatus?.valid === false && (
+        <Button
+          variant="outlined"
+          onClick={handleTestConnection}
+          disabled={testing || !config.uri || !config.username || !config.password}
+          startIcon={testing ? <CircularProgress size={20} /> : <CheckCircle />}
+          fullWidth
+        >
+          {testing ? 'Testing Connection...' : 'Test Connection'}
+        </Button>
+
+        {testResult && !testResult.valid && (
+          <Alert severity="error">
+            {testResult.error || 'MongoDB connection failed'}
+          </Alert>
+        )}
+
+        {testResult && testResult.valid && (
+          <Alert severity="success">
+            {testResult.message || 'MongoDB connection successful!'}
+          </Alert>
+        )}
+
+        {validationStatus?.valid === false && !testResult && (
           <Alert severity="error">
             {validationStatus.message || 'MongoDB connection failed'}
           </Alert>
         )}
 
-        {validationStatus?.valid === true && (
+        {validationStatus?.valid === true && !testResult && (
           <Alert severity="success">
             MongoDB connection validated successfully!
           </Alert>

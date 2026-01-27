@@ -7,51 +7,99 @@ import {
 } from "firebase/auth";
 import { getStorage } from "firebase/storage";
 
-// Default config - used for immediate initialization
-// Can be overridden by dynamic config from backend
-const defaultConfig = {
-  apiKey: "AIzaSyALI8B3FSnh-0MQRjw-fPc4WuHlaZ9yLCE",
-  authDomain: "homevault-89067.firebaseapp.com",
-  projectId: "homevault-89067",
-  storageBucket: "homevault-89067.appspot.com",
-  messagingSenderId: "1045280803858",
-  appId: "1:1045280803858:web:85a039a693f3e805301ccb",
+// Placeholder config - will be replaced by backend config
+// Using minimal valid config to prevent initialization errors
+const placeholderConfig = {
+  apiKey: "placeholder-api-key",
+  authDomain: "placeholder.firebaseapp.com",
+  projectId: "placeholder-project",
+  storageBucket: "placeholder.appspot.com",
+  messagingSenderId: "000000000000",
+  appId: "1:000000000000:web:placeholder",
 };
 
-// Initialize Firebase synchronously with default config
-// This ensures auth and storage are actual objects, not Promises
-const app = initializeApp(defaultConfig);
-export const auth = getAuth(app);
-export const storage = getStorage(app);
+let app = null;
+let auth = null;
+let storage = null;
+let firebaseInitialized = false;
 
-// Export providers
+// Export providers (can be created before app initialization)
 export const googleProvider = new GoogleAuthProvider();
 export const facebookProvider = new FacebookAuthProvider();
 export const twitterProvider = new TwitterAuthProvider();
 
-// Optional: Try to load dynamic config from backend
-// This is non-blocking and will update config if available
-let dynamicConfigLoaded = false;
-
-async function tryLoadDynamicConfig() {
-  if (dynamicConfigLoaded) return;
+/**
+ * Initialize Firebase with dynamic config from backend
+ * @returns {Promise<Object>} Firebase app instance
+ */
+export async function initializeFirebaseApp() {
+  if (firebaseInitialized && app) {
+    return { app, auth, storage };
+  }
 
   try {
+    // Fetch Firebase config from backend
     const response = await fetch('/api/config/firebase');
-    if (!response.ok) return;
+    
+    if (!response.ok) {
+      console.warn('Firebase not configured. Please complete setup wizard.');
+      throw new Error('Firebase configuration not available');
+    }
 
     const data = await response.json();
-    if (data.configured && data.config) {
-      // Dynamic config available - log for debugging
-      // Note: Firebase app already initialized, config change requires page reload
-      console.log('Dynamic Firebase config available. Current config will be used.');
-      dynamicConfigLoaded = true;
+    
+    if (!data.configured || !data.config) {
+      console.warn('Firebase not configured. Please complete setup wizard.');
+      throw new Error('Firebase configuration not available');
     }
+
+    // Initialize Firebase with dynamic config
+    app = initializeApp(data.config);
+    auth = getAuth(app);
+    storage = getStorage(app);
+    firebaseInitialized = true;
+
+    console.log('Firebase initialized successfully');
+    return { app, auth, storage };
   } catch (error) {
-    // Silent fail - using default config is fine
-    console.debug('Using default Firebase config');
+    console.error('Failed to initialize Firebase:', error.message);
+    // Initialize with placeholder to prevent errors
+    if (!app) {
+      app = initializeApp(placeholderConfig);
+      auth = getAuth(app);
+      storage = getStorage(app);
+    }
+    throw error;
   }
 }
 
-// Attempt to load dynamic config in background (non-blocking)
-tryLoadDynamicConfig();
+/**
+ * Get auth instance (lazy initialization)
+ * @returns {Object} Firebase Auth instance
+ */
+export function getAuthInstance() {
+  if (!auth) {
+    throw new Error('Firebase not initialized. Please complete setup first.');
+  }
+  return auth;
+}
+
+/**
+ * Get storage instance (lazy initialization)
+ * @returns {Object} Firebase Storage instance
+ */
+export function getStorageInstance() {
+  if (!storage) {
+    throw new Error('Firebase not initialized. Please complete setup first.');
+  }
+  return storage;
+}
+
+// Export auth and storage with getters for backward compatibility
+// But components should use getAuthInstance() and getStorageInstance() for safety
+export { auth, storage };
+
+// Auto-initialize on module load (non-blocking)
+initializeFirebaseApp().catch(err => {
+  console.debug('Firebase auto-initialization failed:', err.message);
+});

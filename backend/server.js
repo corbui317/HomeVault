@@ -76,9 +76,91 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.use(express.json());
 
-// Health check route
+// Health check routes
 app.get("/health", (req, res) => {
-  res.json({ status: "ok" });
+  res.json({ 
+    status: "ok",
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime()
+  });
+});
+
+// Detailed health check for debugging
+app.get("/api/health/detailed", async (req, res) => {
+  const mongoose = require('mongoose');
+  const health = {
+    status: "ok",
+    timestamp: new Date().toISOString(),
+    uptime: process.uptime(),
+    environment: process.env.NODE_ENV || 'development',
+    version: require('../package.json').version || '1.0.0',
+    services: {
+      database: {
+        status: "unknown",
+        message: ""
+      },
+      firebase: {
+        status: "unknown",
+        message: ""
+      },
+      storage: {
+        type: process.env.STORAGE_TYPE || 'local',
+        status: "ok"
+      }
+    },
+    setup: {
+      completed: false,
+      configExists: false
+    }
+  };
+
+  // Check MongoDB connection
+  try {
+    if (mongoose.connection.readyState === 1) {
+      health.services.database.status = "connected";
+      health.services.database.message = "MongoDB connected successfully";
+    } else {
+      health.services.database.status = "disconnected";
+      health.services.database.message = "MongoDB not connected";
+      health.status = "degraded";
+    }
+  } catch (error) {
+    health.services.database.status = "error";
+    health.services.database.message = error.message;
+    health.status = "degraded";
+  }
+
+  // Check Firebase initialization
+  try {
+    if (admin.apps.length > 0) {
+      health.services.firebase.status = "initialized";
+      health.services.firebase.message = "Firebase Admin SDK initialized";
+    } else {
+      health.services.firebase.status = "not_initialized";
+      health.services.firebase.message = "Firebase not initialized. Setup required.";
+      health.status = "degraded";
+    }
+  } catch (error) {
+    health.services.firebase.status = "error";
+    health.services.firebase.message = error.message;
+    health.status = "degraded";
+  }
+
+  // Check setup status
+  try {
+    const { isSetupCompleted } = require('./services/configService');
+    health.setup.completed = isSetupCompleted();
+    
+    const fs = require('fs');
+    const path = require('path');
+    const configDir = process.env.CONFIG_DIR || path.join(__dirname, '..', 'config');
+    const configFile = path.join(configDir, 'homevault.json');
+    health.setup.configExists = fs.existsSync(configFile);
+  } catch (error) {
+    health.setup.error = error.message;
+  }
+
+  res.json(health);
 });
 
 // Config routes (must be before setupCheck middleware)

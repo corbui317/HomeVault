@@ -2,9 +2,22 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const CONFIG_DIR = process.env.CONFIG_DIR || '/config';
+// Use a more appropriate config directory
+// In development: ./config in project root
+// In production: /config or CONFIG_DIR env variable
+const CONFIG_DIR = process.env.CONFIG_DIR || path.join(__dirname, '..', '..', 'config');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'homevault.json');
 const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
+
+// Ensure config directory exists on module load
+try {
+  if (!fs.existsSync(CONFIG_DIR)) {
+    fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+    console.log(`Created config directory: ${CONFIG_DIR}`);
+  }
+} catch (error) {
+  console.error(`Warning: Could not create config directory: ${error.message}`);
+}
 
 // In-memory cache
 let configCache = null;
@@ -149,9 +162,20 @@ function loadConfig() {
  */
 function saveConfig(config) {
   try {
-    // Ensure config directory exists
+    // Ensure config directory exists with proper permissions
     if (!fs.existsSync(CONFIG_DIR)) {
-      fs.mkdirSync(CONFIG_DIR, { recursive: true });
+      fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
+      console.log(`Created config directory: ${CONFIG_DIR}`);
+    }
+
+    // Ensure security.encryptionKey exists
+    if (!config.security) {
+      config.security = {
+        jwtSecret: generateSecureRandom(64),
+        encryptionKey: generateSecureRandom(64)
+      };
+    } else if (!config.security.encryptionKey) {
+      config.security.encryptionKey = generateSecureRandom(64);
     }
 
     // Create a copy for encryption
@@ -174,15 +198,21 @@ function saveConfig(config) {
 
     // Write config file with restricted permissions
     fs.writeFileSync(CONFIG_FILE, JSON.stringify(configToSave, null, 2), 'utf8');
-    fs.chmodSync(CONFIG_FILE, 0o600); // Read/write for owner only
+    
+    // Set restrictive permissions (read/write for owner only)
+    try {
+      fs.chmodSync(CONFIG_FILE, 0o600);
+    } catch (chmodError) {
+      console.warn('Could not set file permissions:', chmodError.message);
+    }
 
     // Invalidate cache so next read gets fresh data
     configCache = null;
 
-    console.log('Configuration saved successfully');
+    console.log('Configuration saved successfully to', CONFIG_FILE);
   } catch (error) {
     console.error('Failed to save configuration:', error.message);
-    throw error;
+    throw new Error(`Configuration save failed: ${error.message}`);
   }
 }
 

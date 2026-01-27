@@ -7,11 +7,21 @@ PERFORMANCE_OPTIMIZATION.md
 .env
 backend/.env
 frontend/.env
-frontend/src/firebase.js
 uploads/
 !uploads/.gitkeep
 backend/firebase-service-account.json
+firebase-service-account.json
+*.json.encrypted
+
+# Config directory (contains sensitive configuration)
+config/
+!config/.gitkeep
+
 # Secrets directory
 secrets/*
 !secrets/README.md
 !secrets/.gitkeep
+
+# Log files
+*.log
+backend.log
